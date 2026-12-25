@@ -1,0 +1,7 @@
+{
+  "entity": {
+    "binary_sensor": { "ringing": { "default": "mdi:bell-outline", "state": { "on": "mdi:bell-ring" } } },
+    "button": { "activate": { "default": "mdi:door-open" } },
+    "camera": { "doorbell": { "default": "mdi:doorbell-video" } }
+  }
+}

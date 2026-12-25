@@ -1,0 +1,14 @@
+{
+  "domain": "comelit_cloud",
+  "name": "Comelit Cloud Intercom",
+  "codeowners": ["@ben-broadley"],
+  "config_flow": true,
+  "dependencies": ["camera", "frontend", "http"],
+  "documentation": "https://github.com/ben-broadley/ha-comelit-cloud",
+  "integration_type": "hub",
+  "iot_class": "cloud_push",
+  "issue_tracker": "https://github.com/ben-broadley/ha-comelit-cloud/issues",
+  "loggers": ["firebase_messaging"],
+  "requirements": ["firebase-messaging>=0.4.5,<0.5"],
+  "version": "0.1.0"
+}

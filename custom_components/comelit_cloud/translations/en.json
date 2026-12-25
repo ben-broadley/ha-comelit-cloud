@@ -1,0 +1,112 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect your Comelit account",
+        "description": "Sign in with the account used in the Comelit app. Setup discovers devices without activating doors or starting video.",
+        "data": {
+          "email": "Email",
+          "password": "Password"
+        },
+        "data_description": {
+          "email": "The email of your Comelit app account. A separate account invited in the app works best.",
+          "password": "Stored in Home Assistant, and in its backups."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Reconnect Comelit",
+        "description": "Enter the current password for {email}.",
+        "data": {
+          "password": "Password"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Comelit rejected the credentials or authorization response.",
+      "cannot_connect": "Unable to communicate with Comelit. Try again later.",
+      "no_devices": "No Comelit devices were found on this account."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "Comelit credentials updated."
+    }
+  },
+  "entity": {
+    "button": {
+      "activate": {
+        "name": "Open"
+      }
+    },
+    "event": {
+      "doorbell": {
+        "name": "Doorbell",
+        "state_attributes": {
+          "event_type": {
+            "state": {
+              "ring": "Ring",
+              "answered": "Answered",
+              "missed_call": "Missed call"
+            }
+          }
+        }
+      }
+    },
+    "image": {
+      "snapshot": {
+        "name": "Doorbell snapshot"
+      }
+    },
+    "binary_sensor": {
+      "ringing": {
+        "name": "Ringing"
+      },
+      "push_connected": {
+        "name": "Doorbell push"
+      }
+    },
+    "camera": {
+      "doorbell": {
+        "name": "Doorbell"
+      }
+    },
+    "sensor": {
+      "last_push": {
+        "name": "Last push"
+      },
+      "channel_expires": {
+        "name": "Push channel expires"
+      }
+    }
+  },
+  "issues": {
+    "push_channel_failing": {
+      "title": "Comelit doorbell push channel is failing",
+      "description": "The doorbell push channel of {title} could not be checked or renewed several times in a row (last error: {error}). Doorbell events may stop arriving. Check the internet connection of Home Assistant and that the Comelit app still works; the integration keeps retrying every 12 hours and this warning disappears once a check succeeds. Reloading the integration retries immediately."
+    },
+    "push_disconnected": {
+      "title": "Comelit doorbell is not receiving pushes",
+      "description": "The connection of {title} to the push service (Firebase Cloud Messaging) has been down for more than 30 minutes, so doorbell events cannot arrive. It reconnects by itself when the network allows; if this persists, check the internet connection of Home Assistant (outbound TCP to mtalk.google.com, port 5228) and reload the integration."
+    },
+    "devices_missing": {
+      "title": "Comelit devices are missing",
+      "description": "The Comelit cloud did not return these known devices of {title}: {devices}. Their entities are unavailable, so automations that use them do nothing. The integration keeps asking, at most every 30 minutes, and restores them by itself. If this persists, check that they still work in the Comelit app. If a device was really removed, delete its entity and this warning disappears."
+    }
+  },
+  "exceptions": {
+    "auth_failed": {
+      "message": "Comelit rejected the account. Sign in again."
+    },
+    "intercom_busy": {
+      "message": "The intercom is busy. Wait about 15 seconds and try again."
+    },
+    "no_network_path": {
+      "message": "This device could not find a way to reach the intercom. Its network may block video calls."
+    },
+    "live_view_failed": {
+      "message": "Comelit could not start the live view. Try again."
+    },
+    "nobody_ringing": {
+      "message": "Nobody is ringing. This intercom only shows video during a call."
+    }
+  }
+}

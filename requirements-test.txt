@@ -1,0 +1,8 @@
+firebase-messaging>=0.4.5,<0.5
+ha-ffmpeg>=3.2
+PyTurboJPEG==1.8.3
+pytest-homeassistant-custom-component==0.13.375
+ruff>=0.12
+# Pinned to the Home Assistant version of the test plugin
+habluetooth==7.1.2
+home-assistant-frontend==20260930.5

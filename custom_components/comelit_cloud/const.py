@@ -1,0 +1,60 @@
+"""Constants for Comelit Cloud Intercom."""
+
+from __future__ import annotations
+
+DOMAIN = "comelit_cloud"
+MANUFACTURER = "Comelit"
+
+# --- Comelit cloud (OAuth2 authorization code + PKCE, same public app constants) ---------
+BASE_URL = "https://api.comelitgroup.com"
+CLIENT_ID = "kgDV0WRlQcSF4jPsz887lOTPyVVtP7Oh"
+REDIRECT_URI = "https://app.comelitgroup.com/oauth_redirect/comelit"
+
+# --- Live view ---------------------------------------------------------------------------
+STUN_SERVERS = (
+    "stun:stun.cloud.comelitgroup.com:3478",
+    "stun:stun.l.google.com:19302",
+)
+CALL_MAX = 120  # s after a ring during which a viewer joins that call
+CARD_URL = f"/{DOMAIN}/comelit-cloud-card.js"
+
+# --- Config entry data / options ---------------------------------------------------------
+CONF_FCM_CREDENTIALS = "fcm_credentials"  # stored by HA, never logged
+CONF_CHANNEL_ID = "channel_id"
+CONF_CLIENT_ID = "client_id"
+
+# --- Firebase project of the official app (app config, not account data) ----------------
+FCM_PROJECT_ID = "friend-home-55eb5"
+FCM_APP_ID = "1:140273510303:android:ecb227a626746c69"
+FCM_API_KEY = "AIzaSyDPANoOl3vYKoGPk3CqjDjIbJHrhJUzz7M"
+FCM_SENDER_ID = "140273510303"
+FCM_ANDROID_PACKAGE = "com.comelit.bigapp"
+APP_VERSION_NAME = "7.5.0-7"
+APP_VERSION_CODE = "705000700"
+
+# ChannelType PUSH_MOBILE; ChannelContext VIP (video door entry)
+CHANNEL_TYPE_PUSH_MOBILE = "PUSH_MOBILE"
+CHANNEL_CONTEXT = "VIP"
+
+# --- Doorbell events ---------------------------------------------------------------------
+EVENT_RING = "ring"
+EVENT_MISSED_CALL = "missed_call"
+EVENT_ANSWERED = "answered"
+EVENT_TYPES = [EVENT_RING, EVENT_ANSWERED, EVENT_MISSED_CALL]
+
+SIGNAL_DOORBELL = f"{DOMAIN}_doorbell"
+SIGNAL_SNAPSHOT = f"{DOMAIN}_snapshot"
+SIGNAL_HEALTH = f"{DOMAIN}_health"
+
+# Push health: Repairs issues
+CHANNEL_FAILURES_ISSUE = 2  # consecutive failed channel checks (12 h apart)
+DISCONNECTED_ISSUE_AFTER = 1800  # s: FCM connection down this long
+ISSUE_CHANNEL = "push_channel_failing"
+ISSUE_DISCONNECTED = "push_disconnected"
+
+# Known endpoints (door, camera) absent from the device list: Repairs issue
+ISSUE_MISSING = "devices_missing"
+
+# "Ringing" binary sensor (the one to link to HomeKit)
+SNAPSHOT_WAIT = 4  # s: wait for this call's snapshot before turning on, then turn on anyway
+RING_MAX = 90  # s: switch off even if no answered/missed event arrives (a ring lasts 60 s)

@@ -1,0 +1,129 @@
+blueprint:
+  name: Comelit doorbell alert
+  description: >-
+    Sends the caller's picture to a phone, with Talk and Open door buttons.
+    Open door always asks again before it opens.
+  domain: automation
+  source_url: https://github.com/ben-broadley/ha-comelit-cloud/blob/main/blueprints/automation/comelit_cloud/doorbell.yaml
+  homeassistant:
+    min_version: "2026.10.0"
+  input:
+    doorbell:
+      name: Doorbell
+      selector:
+        entity:
+          filter:
+            - integration: comelit_cloud
+              domain: event
+    camera:
+      name: Doorbell camera
+      selector:
+        entity:
+          filter:
+            - integration: comelit_cloud
+              domain: camera
+    door:
+      name: Door button
+      selector:
+        entity:
+          filter:
+            - integration: comelit_cloud
+              domain: button
+    phone:
+      name: Phone
+      selector:
+        device:
+          filter:
+            - integration: mobile_app
+    dashboard:
+      name: Page to open for Talk
+      description: The dashboard page that holds the Comelit intercom card.
+      default: /lovelace/0
+      selector:
+        text:
+
+mode: restart
+max_exceeded: silent
+
+triggers:
+  - trigger: state
+    entity_id: !input doorbell
+    not_to:
+      - unknown
+      - unavailable
+
+conditions:
+  - condition: template
+    value_template: >-
+      {{ trigger.from_state is not none
+         and trigger.from_state.state != 'unavailable'
+         and trigger.to_state.attributes.event_type == 'ring' }}
+
+actions:
+  - variables:
+      camera: !input camera
+      dashboard: !input dashboard
+      tag: comelit_doorbell
+      open_action: "{{ 'COMELIT_OPEN_' ~ context.id }}"
+      confirm_action: "{{ 'COMELIT_CONFIRM_' ~ context.id }}"
+  # Give the picture of this call a moment to arrive.
+  - wait_for_trigger:
+      - trigger: state
+        entity_id: !input camera
+    timeout: "00:00:04"
+  - device_id: !input phone
+    domain: mobile_app
+    type: notify
+    title: Someone is at the door
+    message: Tap Talk to answer.
+    data:
+      tag: "{{ tag }}"
+      image: "/api/camera_proxy/{{ camera }}"
+      url: "{{ dashboard }}"
+      clickAction: "{{ dashboard }}"
+      ttl: 0
+      priority: high
+      push:
+        interruption-level: time-sensitive
+      actions:
+        - action: URI
+          title: Talk
+          uri: "{{ dashboard }}"
+        - action: "{{ open_action }}"
+          title: Open door
+          authenticationRequired: true
+  - wait_for_trigger:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: "{{ open_action }}"
+    timeout: "00:02:00"
+    continue_on_timeout: false
+  - device_id: !input phone
+    domain: mobile_app
+    type: notify
+    title: Open the door?
+    message: This opens the door now.
+    data:
+      tag: "{{ tag }}"
+      ttl: 0
+      priority: high
+      push:
+        interruption-level: time-sensitive
+      actions:
+        - action: "{{ confirm_action }}"
+          title: Yes, open
+          authenticationRequired: true
+          destructive: true
+        - action: COMELIT_CANCEL
+          title: Cancel
+  - wait_for_trigger:
+      - trigger: event
+        event_type: mobile_app_notification_action
+        event_data:
+          action: "{{ confirm_action }}"
+    timeout: "00:00:30"
+    continue_on_timeout: false
+  - action: button.press
+    target:
+      entity_id: !input door
