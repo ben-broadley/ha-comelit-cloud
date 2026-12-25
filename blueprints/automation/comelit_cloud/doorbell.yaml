@@ -1,8 +1,8 @@
 blueprint:
   name: Comelit doorbell alert
   description: >-
-    Sends the caller's picture to a phone, with Talk and Open door buttons.
-    Open door always asks again before it opens.
+    Alerts a phone when someone rings, adds the caller's picture as soon as it arrives,
+    and offers Talk and Open door buttons. The phone has to be unlocked to open the door.
   domain: automation
   source_url: https://github.com/ben-broadley/ha-comelit-cloud/blob/main/blueprints/automation/comelit_cloud/doorbell.yaml
   homeassistant:
@@ -15,13 +15,13 @@ blueprint:
           filter:
             - integration: comelit_cloud
               domain: event
-    camera:
-      name: Doorbell camera
+    picture:
+      name: Doorbell snapshot
       selector:
         entity:
           filter:
             - integration: comelit_cloud
-              domain: camera
+              domain: image
     door:
       name: Door button
       selector:
@@ -35,6 +35,20 @@ blueprint:
         device:
           filter:
             - integration: mobile_app
+    open_label:
+      name: Name of the open button
+      description: For example "Unlock lift".
+      default: Open door
+      selector:
+        text:
+    confirm:
+      name: Ask again before opening
+      description: >-
+        On: a second notification asks to confirm. Off: one tap opens, after the phone
+        is unlocked.
+      default: true
+      selector:
+        boolean:
     dashboard:
       name: Page to open for Talk
       description: The dashboard page that holds the Comelit intercom card.
@@ -61,69 +75,113 @@ conditions:
 
 actions:
   - variables:
-      camera: !input camera
+      picture: !input picture
       dashboard: !input dashboard
+      open_label: !input open_label
+      confirm: !input confirm
       tag: comelit_doorbell
+      rang_at: "{{ trigger.to_state.last_changed.isoformat() }}"
       open_action: "{{ 'COMELIT_OPEN_' ~ context.id }}"
       confirm_action: "{{ 'COMELIT_CONFIRM_' ~ context.id }}"
-  # Give the picture of this call a moment to arrive.
-  - wait_for_trigger:
-      - trigger: state
-        entity_id: !input camera
-    timeout: "00:00:04"
+      buttons:
+        - action: URI
+          title: Talk
+          uri: !input dashboard
+        - action: "{{ 'COMELIT_OPEN_' ~ context.id }}"
+          title: !input open_label
+          authenticationRequired: true
+  # Alert at once and without a picture: the stored one still shows the previous caller.
   - device_id: !input phone
     domain: mobile_app
     type: notify
     title: Someone is at the door
-    message: Tap Talk to answer.
+    message: Hold to answer or open.
     data:
       tag: "{{ tag }}"
-      image: "/api/camera_proxy/{{ camera }}"
       url: "{{ dashboard }}"
       clickAction: "{{ dashboard }}"
       ttl: 0
       priority: high
       push:
         interruption-level: time-sensitive
-      actions:
-        - action: URI
-          title: Talk
-          uri: "{{ dashboard }}"
-        - action: "{{ open_action }}"
-          title: Open door
-          authenticationRequired: true
-  - wait_for_trigger:
-      - trigger: event
-        event_type: mobile_app_notification_action
-        event_data:
-          action: "{{ open_action }}"
-    timeout: "00:02:00"
-    continue_on_timeout: false
-  - device_id: !input phone
-    domain: mobile_app
-    type: notify
-    title: Open the door?
-    message: This opens the door now.
-    data:
-      tag: "{{ tag }}"
-      ttl: 0
-      priority: high
-      push:
-        interruption-level: time-sensitive
-      actions:
-        - action: "{{ confirm_action }}"
-          title: Yes, open
-          authenticationRequired: true
-          destructive: true
-        - action: COMELIT_CANCEL
-          title: Cancel
-  - wait_for_trigger:
-      - trigger: event
-        event_type: mobile_app_notification_action
-        event_data:
-          action: "{{ confirm_action }}"
-    timeout: "00:00:30"
-    continue_on_timeout: false
-  - action: button.press
-    target:
-      entity_id: !input door
+      actions: "{{ buttons }}"
+  - parallel:
+      # Add the picture of this call, silently, when it arrives.
+      - sequence:
+          - wait_template: >-
+              {% set taken = states(picture) | as_datetime(none) %}
+              {{ taken is not none
+                 and taken >= as_datetime(rang_at) - timedelta(seconds=10) }}
+            timeout: "00:00:30"
+          - if: "{{ wait.completed }}"
+            then:
+              - device_id: !input phone
+                domain: mobile_app
+                type: notify
+                title: Someone is at the door
+                message: Hold to answer or open.
+                data:
+                  tag: "{{ tag }}"
+                  image: "/api/image_proxy/{{ picture }}"
+                  url: "{{ dashboard }}"
+                  clickAction: "{{ dashboard }}"
+                  ttl: 0
+                  priority: high
+                  alert_once: true
+                  push:
+                    interruption-level: passive
+                    sound: none
+                  actions: "{{ buttons }}"
+      - sequence:
+          - wait_for_trigger:
+              - trigger: event
+                event_type: mobile_app_notification_action
+                event_data:
+                  action: "{{ open_action }}"
+            timeout: "00:03:00"
+          - variables:
+              go: "{{ wait.trigger is not none }}"
+          - if: "{{ go and confirm }}"
+            then:
+              - device_id: !input phone
+                domain: mobile_app
+                type: notify
+                title: "{{ open_label }}?"
+                message: This happens at once.
+                data:
+                  tag: comelit_doorbell_confirm
+                  ttl: 0
+                  priority: high
+                  push:
+                    interruption-level: time-sensitive
+                  actions:
+                    - action: "{{ confirm_action }}"
+                      title: "Yes"
+                      authenticationRequired: true
+                      destructive: true
+                    - action: COMELIT_CANCEL
+                      title: Cancel
+              - wait_for_trigger:
+                  - trigger: event
+                    event_type: mobile_app_notification_action
+                    event_data:
+                      action: "{{ confirm_action }}"
+                timeout: "00:00:30"
+              - variables:
+                  go: "{{ wait.trigger is not none }}"
+          - if: "{{ go }}"
+            then:
+              - action: button.press
+                target:
+                  entity_id: !input door
+              # Only reached when Comelit accepted the command.
+              - device_id: !input phone
+                domain: mobile_app
+                type: notify
+                title: "{{ open_label }}: sent"
+                message: Comelit accepted the command.
+                data:
+                  tag: "{{ tag }}"
+                  push:
+                    interruption-level: passive
+                    sound: none

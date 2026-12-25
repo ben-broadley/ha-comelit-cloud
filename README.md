@@ -22,7 +22,7 @@ TP6842, where the ways used by local integrations are not available.
 | `binary_sensor` Ringing | On during a call, for example to link to a HomeKit doorbell |
 | Diagnostics | Connection to the doorbell service, last message, expiry |
 | Dashboard card | Watch, Talk, and Open door with a second tap to confirm |
-| Blueprint | Phone alert with the caller's picture, Talk, and Open door with a second confirmation |
+| Blueprint | Phone alert with the caller's picture, Talk, and Open door: one tap with the phone unlocked, or with a second question |
 
 Sound and pictures go directly between your phone or browser and the intercom. They do not pass
 through Home Assistant, so there is no transcoding.
@@ -48,12 +48,14 @@ type: custom:comelit-cloud-card
 camera: camera.comelit_intercom_doorbell
 door: button.front_door_open
 ringing: binary_sensor.comelit_intercom_ringing
+door_name: Open door # optional
 ```
 
 ### The phone alert
 
 [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fben-broadley%2Fha-comelit-cloud%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fcomelit_cloud%2Fdoorbell.yaml),
-then choose your phone and the dashboard page that holds the card.
+then choose your phone and the dashboard page that holds the card. The picture and the buttons need
+the phone to reach Home Assistant, at home or away.
 
 ## Good to know
 
@@ -68,7 +70,7 @@ then choose your phone and the dashboard page that holds the card.
   Doorbell camera says so when nobody is ringing.
 - **Cameras that are not entrances are disabled**, such as a concierge desk. Viewing one may call
   a person.
-- **The Open button opens the door at once.** Only the card and the blueprint ask again. Think
+- **The Open button opens the door at once.** The card asks again, and so does the blueprint unless you turn that off. Think
   twice before using the button in an automation.
 - **Networks that block video calls** (UDP/STUN) prevent the live view.
 
