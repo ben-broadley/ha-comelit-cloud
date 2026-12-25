@@ -43,11 +43,12 @@ class ComelitCloudCard extends HTMLElement {
       required,
       selector: { entity: { filter: { integration: "comelit_cloud", domain } } },
     });
-    const labels = { camera: "Camera", door: "Door button", ringing: "Ringing sensor" };
+    const labels = { camera: "Camera", door: "Door button", door_name: "Name of the door button", ringing: "Ringing sensor" };
     return {
       schema: [
         entity("camera", "camera", true),
         entity("door", "button"),
+        { name: "door_name", selector: { text: {} } },
         entity("ringing", "binary_sensor"),
       ],
       computeLabel: (field) => labels[field.name],
@@ -113,6 +114,7 @@ class ComelitCloudCard extends HTMLElement {
     this._el.end.addEventListener("click", () => this._end());
     this._el.door.addEventListener("click", () => this._door());
     this._el.door.hidden = !this._config.door;
+    this._disarm();
   }
 
   _update() {
@@ -274,13 +276,13 @@ class ComelitCloudCard extends HTMLElement {
     clearTimeout(this._armed);
     this._armed = undefined;
     if (!this._el) return;
-    this._el.door.textContent = "Open door";
+    this._el.door.textContent = this._config.door_name || "Open door";
     this._el.door.classList.remove("confirm");
   }
 
   async _door() {
     if (!this._armed) {
-      this._el.door.textContent = "Tap again to open";
+      this._el.door.textContent = "Tap again";
       this._el.door.classList.add("confirm");
       this._armed = setTimeout(() => this._disarm(), CONFIRM_MS);
       return;
@@ -288,7 +290,7 @@ class ComelitCloudCard extends HTMLElement {
     this._disarm();
     try {
       await this._hass.callService("button", "press", { entity_id: this._config.door });
-      this._say("Open command sent");
+      this._say("Command sent");
     } catch (err) {
       this._say(err?.message || "The door did not answer");
     }

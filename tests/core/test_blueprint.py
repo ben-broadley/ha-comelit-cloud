@@ -17,16 +17,33 @@ from pytest_homeassistant_custom_component.common import (
 
 BLUEPRINT = Path("blueprints/automation/comelit_cloud/doorbell.yaml")
 BELL = "event.bell"
+IMAGE = "image.bell"
+
+
+def replace_phone(node):
+    """Use a plain action instead of a registered phone."""
+    if isinstance(node, list):
+        for item in node:
+            replace_phone(item)
+    elif isinstance(node, dict):
+        if "device_id" in node:
+            assert node.pop("device_id") == "phone"
+            node.pop("domain"), node.pop("type")
+            node["data"] = {k: node.pop(k) for k in ("title", "message", "data")}
+            node["action"] = "notify.phone"
+        for value in list(node.values()):
+            replace_phone(value)
 
 
 @pytest.fixture
-async def alert(hass):
+async def alert(hass, request):
     blueprint = Blueprint(
         load_yaml_dict(BLUEPRINT), expected_domain="automation", schema=AUTOMATION_BLUEPRINT_SCHEMA
     )
     inputs = {
         "doorbell": BELL,
-        "camera": "camera.bell",
+        "picture": IMAGE,
+        "confirm": getattr(request, "param", True),
         "door": "button.door",
         "phone": "phone",
         "dashboard": "/intercom/0",
@@ -34,12 +51,7 @@ async def alert(hass):
     config = BlueprintInputs(blueprint, {"use_blueprint": {"path": "x.yaml", "input": inputs}})
     config.validate()
     config = config.async_substitute()
-    for step in config["actions"]:  # a plain action instead of a registered phone
-        if "device_id" in step:
-            assert step.pop("device_id") == "phone"
-            step.pop("domain"), step.pop("type")
-            step["data"] = {k: step.pop(k) for k in ("title", "message", "data")}
-            step["action"] = "notify.phone"
+    replace_phone(config["actions"])
     notes = async_mock_service(hass, "notify", "phone")
     presses = async_mock_service(hass, "button", "press")
     hass.states.async_set(BELL, "unknown")
@@ -58,8 +70,6 @@ async def settle():
 async def ring(hass, kind="ring"):
     hass.states.async_set(BELL, dt_util.utcnow().isoformat(), {"event_type": kind})
     await settle()
-    async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=5))
-    await settle()
 
 
 async def tap(hass, action):
@@ -74,11 +84,12 @@ def action(note, title):
 async def test_opens_only_after_both_taps(hass, alert):
     notes, presses = alert
     await ring(hass)
-    assert notes[0].data["data"]["image"] == "/api/camera_proxy/camera.bell"
+    assert "image" not in notes[0].data["data"]
     await tap(hass, action(notes[0], "Open door"))
     assert len(notes) == 2 and not presses
-    await tap(hass, action(notes[1], "Yes, open"))
+    await tap(hass, action(notes[1], "Yes"))
     assert [p.data["entity_id"] for p in presses] == [["button.door"]]
+    assert notes[2].data["title"] == "Open door: sent"
 
 
 async def test_cancel_other_calls_and_late_taps_do_nothing(hass, alert):
@@ -86,7 +97,7 @@ async def test_cancel_other_calls_and_late_taps_do_nothing(hass, alert):
     await ring(hass)
     old_open = action(notes[0], "Open door")
     await tap(hass, old_open)
-    old_confirm = action(notes[1], "Yes, open")
+    old_confirm = action(notes[1], "Yes")
     await tap(hass, "COMELIT_CANCEL")
     await ring(hass)  # a new call: the buttons of the previous one are dead
     await tap(hass, old_confirm)
@@ -95,7 +106,7 @@ async def test_cancel_other_calls_and_late_taps_do_nothing(hass, alert):
     await tap(hass, action(notes[2], "Open door"))
     async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=31))
     await settle()
-    await tap(hass, action(notes[3], "Yes, open"))
+    await tap(hass, action(notes[3], "Yes"))
     assert not presses
 
 
@@ -104,3 +115,32 @@ async def test_only_a_ring_sends_an_alert(hass, alert):
     for kind in ("answered", "missed_call"):
         await ring(hass, kind)
     assert not notes and not presses
+
+
+@pytest.mark.parametrize("alert", [False], indirect=True)
+async def test_one_tap_needs_an_unlocked_phone(hass, alert):
+    notes, presses = alert
+    await ring(hass)
+    button = next(a for a in notes[0].data["data"]["actions"] if a["title"] == "Open door")
+    assert button["authenticationRequired"] is True
+    assert not presses
+    await tap(hass, button["action"])
+    assert len(presses) == 1
+    await tap(hass, button["action"])  # a second tap does nothing
+    assert len(presses) == 1
+
+
+async def test_picture_of_this_call_is_added_silently(hass, alert):
+    notes, presses = alert
+    old = dt_util.utcnow() - timedelta(hours=1)
+    hass.states.async_set(IMAGE, old.isoformat())
+    await ring(hass)
+    assert len(notes) == 1  # never the previous caller
+    hass.states.async_set(IMAGE, dt_util.utcnow().isoformat())
+    await settle()
+    data = notes[1].data["data"]
+    assert data["image"] == f"/api/image_proxy/{IMAGE}"
+    assert data["tag"] == notes[0].data["data"]["tag"]
+    assert data["push"] == {"interruption-level": "passive", "sound": "none"}
+    await tap(hass, action(notes[1], "Open door"))  # the button still works
+    assert notes[2].data["title"] == "Open door?" and not presses
