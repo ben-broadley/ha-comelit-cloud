@@ -16,7 +16,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.dispatcher import async_dispatcher_send
-from homeassistant.helpers.event import async_track_time_interval
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
 
 from .api import ComelitAuthError, ComelitClient, ComelitError
 from .channels import (
@@ -48,6 +48,7 @@ from .snapshot import SnapshotError, async_fetch_snapshot, async_save_snapshot
 _LOGGER = logging.getLogger(__name__)
 CHECK_INTERVAL = timedelta(hours=12)  # access tokens last 7 days, channels ~1 year
 CONNECTION_POLL = timedelta(minutes=1)
+FIRST_POLLS = (2, 10, 30)  # s; logging in to Google takes a few seconds after a start
 # Reconnecting when the FCM library gave up, or is stuck without a connection
 STUCK_AFTER = timedelta(minutes=5)  # the library's own retries take about 3 minutes
 RESTART_BACKOFF = (1, 2, 4, 8, 15)  # minutes until the next attempt; the last repeats
@@ -176,6 +177,9 @@ class DoorbellPush:
         )
         self._unsubs.append(
             async_track_time_interval(self._hass, self._poll_connection, CONNECTION_POLL)
+        )
+        self._unsubs.extend(
+            async_call_later(self._hass, delay, self._poll_connection) for delay in FIRST_POLLS
         )
 
     async def async_stop(self) -> None:
