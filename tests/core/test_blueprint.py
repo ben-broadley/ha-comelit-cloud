@@ -83,8 +83,9 @@ async def settle():
         await asyncio.sleep(0)
 
 
-async def ring(hass, kind="ring"):
-    hass.states.async_set(BELL, dt_util.utcnow().isoformat(), {"event_type": kind})
+async def ring(hass, kind="ring", call_id="42"):
+    attrs = {"event_type": kind, "call_id": call_id}
+    hass.states.async_set(BELL, dt_util.utcnow().isoformat(), attrs)
     await settle()
 
 
@@ -152,7 +153,10 @@ async def test_picture_of_this_call_is_added_silently(hass, alert):
     hass.states.async_set(IMAGE, old.isoformat())
     await ring(hass)
     assert len(notes) == 1  # never the previous caller
-    hass.states.async_set(IMAGE, dt_util.utcnow().isoformat())
+    hass.states.async_set(IMAGE, dt_util.utcnow().isoformat(), {"call_id": "41"})
+    await settle()
+    assert len(notes) == 1  # not even when that picture arrives late
+    hass.states.async_set(IMAGE, dt_util.utcnow().isoformat(), {"call_id": "42"})
     await settle()
     data = notes[1].data["data"]
     assert data["image"] == f"/api/image_proxy/{IMAGE}"

@@ -121,12 +121,18 @@ class ComelitCloudCard extends HTMLElement {
     if (!this._el || !this._hass) return;
     const states = this._hass.states;
     const camera = states[this._config.camera];
-    const picture = camera?.attributes.entity_picture;
+    const ring = states[this._config.ringing];
+    const ringing = ring?.state === "on";
+    const call = camera?.attributes.call_id;
+    // The address stays the same when a new picture arrives, so the call is added to it.
+    let picture = camera?.attributes.entity_picture;
+    if (picture && call) picture += `&call=${encodeURIComponent(call)}`;
     if (picture && picture !== this._picture) {
       this._picture = picture;
       this._el.img.src = this._hass.hassUrl(picture);
     }
-    const ringing = states[this._config.ringing]?.state === "on";
+    // While it rings, never show the previous caller next to the door button.
+    this._el.img.hidden = ringing && !(call && call === ring.attributes.call_id);
     this._el.card.classList.toggle("ringing", ringing);
     const usable = camera && camera.state !== "unavailable";
     this._el.view.disabled = this._el.talk.disabled = !usable;
