@@ -88,6 +88,7 @@ actions:
       confirm: !input confirm
       tag: comelit_doorbell
       rang_at: "{{ trigger.to_state.last_changed.isoformat() }}"
+      call_id: "{{ trigger.to_state.attributes.get('call_id') or '' }}"
       open_action: "{{ 'COMELIT_OPEN_' ~ context.id }}"
       confirm_action: "{{ 'COMELIT_CONFIRM_' ~ context.id }}"
       buttons:
@@ -115,11 +116,13 @@ actions:
         interruption-level: time-sensitive
       actions: "{{ buttons }}"
   - parallel:
-      # Add the picture of this call, silently, when it arrives.
+      # Add the picture of this call, silently, when it arrives. A late picture of the
+      # previous caller carries another call id, so it is never shown.
       - sequence:
           - wait_template: >-
               {% set taken = states(picture) | as_datetime(none) %}
-              {{ taken is not none
+              {{ call_id | string != '' and taken is not none
+                 and state_attr(picture, 'call_id') | string == call_id | string
                  and taken >= as_datetime(rang_at) - timedelta(seconds=10) }}
             timeout: "00:00:30"
           - if: "{{ wait.completed }}"

@@ -87,6 +87,7 @@ class ComelitRinging(BinarySensorEntity):
             self._cancel_all()
             self._set(False)  # so a second call is a fresh OFF -> ON transition
             self._call_id = str(evt.get("call_id") or "")
+            self._attr_extra_state_attributes = {"call_id": self._call_id or None}
             self._pending = True
             self._wait_cancel = async_call_later(self.hass, SNAPSHOT_WAIT, self._wait_done)
         elif kind in (EVENT_ANSWERED, EVENT_MISSED_CALL):

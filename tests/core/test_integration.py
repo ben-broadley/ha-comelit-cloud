@@ -116,10 +116,14 @@ async def test_user_flow(hass, cloud):
 
 async def test_reauth(hass, cloud):
     entry = await load(hass)
+    old = {"channel_id": "old", "client_id": "old", "fcm_credentials": {"token": "old"}}
+    hass.config_entries.async_update_entry(entry, data={**entry.data, **old})
     flow = await entry.start_reauth_flow(hass)
     flow = await hass.config_entries.flow.async_configure(flow["flow_id"], {"password": "new"})
     assert flow["reason"] == "reauth_successful"
     assert entry.data["password"] == "new"
+    cloud[0].delete_channel.assert_any_await("old")  # a copied backup stops hearing the bell
+    assert not any(entry.data.get(key) == value for key, value in old.items())
 
 
 async def test_entities_and_unload(hass, cloud):

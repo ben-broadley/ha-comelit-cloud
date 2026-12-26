@@ -166,6 +166,8 @@ class ComelitCallCamera(ComelitLiveCamera):
     @callback
     def _on_snapshot(self, payload: dict) -> None:
         self._image = payload["image"]
+        # lets a dashboard tell this caller's picture from the previous one
+        self._attr_extra_state_attributes = {"call_id": payload.get("call_id")}
         self.async_write_ha_state()
 
     async def async_camera_image(
