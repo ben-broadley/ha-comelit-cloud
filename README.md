@@ -22,7 +22,7 @@ TP6842, where the ways used by local integrations are not available.
 | `binary_sensor` Ringing | On during a call, for example to link to a HomeKit doorbell |
 | Diagnostics | Connection to the doorbell service, last message, expiry |
 | Dashboard card | Watch, Talk, and Open door with a second tap to confirm |
-| Blueprint | Phone alert with the caller's picture, Talk, and Open door: one tap with the phone unlocked, or with a second question |
+| Blueprint | Phone alert with the caller's picture, Talk, and Open door: one tap with the phone unlocked, or with a second question (on Android 11 and older, Open only opens the dashboard) |
 
 Sound and pictures go directly between your phone or browser and the intercom. They do not pass
 through Home Assistant, so there is no transcoding.

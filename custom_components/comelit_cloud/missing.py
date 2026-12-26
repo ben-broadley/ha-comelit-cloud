@@ -52,6 +52,11 @@ def missing_entities(
     return result
 
 
+def _plain(name: str) -> str:
+    """The name as inline code: Repairs shows Markdown, and the cloud chooses the names."""
+    return "`" + " ".join(name.replace("`", "'").split()) + "`"
+
+
 class MissingEndpoints:
     """Reports the missing endpoints of one loaded entry and waits for them."""
 
@@ -95,7 +100,7 @@ class MissingEndpoints:
                 translation_key=ISSUE_MISSING,
                 translation_placeholders={
                     "title": self._entry.title,
-                    "devices": ", ".join(sorted(set(missing.values()))),
+                    "devices": ", ".join(sorted({_plain(name) for name in missing.values()})),
                 },
             )
         else:

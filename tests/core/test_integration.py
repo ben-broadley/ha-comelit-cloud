@@ -243,7 +243,8 @@ async def test_missing_door_is_reported_and_comes_back(hass, cloud, freezer):
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     issue = f"devices_missing_{entry.entry_id}"
-    assert ir.async_get(hass).async_get_issue(DOMAIN, issue)
+    shown = ir.async_get(hass).async_get_issue(DOMAIN, issue).translation_placeholders["devices"]
+    assert shown.startswith("`") and shown.endswith("`")
     assert hass.states.get(BUTTON).state == "unavailable"
     client.discover.return_value = [ENTRANCE, DESK, DOOR]
     freezer.tick(timedelta(seconds=61))

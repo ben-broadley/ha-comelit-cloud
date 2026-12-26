@@ -22,6 +22,7 @@ from .const import BASE_URL, CLIENT_ID, REDIRECT_URI
 # Nimbus ChannelsService endpoints (app 7.5.0-7)
 PATH_PUSH_MOBILE = "/servicerest/channelservice/channels/PUSH_MOBILE"  # POST create, DELETE /<id>
 PATH_PUSH_MOBILE_BULK = "/servicerest/channelservice/channels/bulk/PUSH_MOBILE"  # GET list
+MAX_RESPONSE_BYTES = 5 * 1024 * 1024
 
 
 class ComelitError(Exception):
@@ -96,7 +97,13 @@ class ComelitClient:
                     raise ComelitError(
                         f"Comelit request failed (HTTP {response.status})", response.status
                     )
-                body = await response.text()
+                chunks, size = [], 0
+                async for chunk in response.content.iter_chunked(65536):
+                    size += len(chunk)
+                    if size > MAX_RESPONSE_BYTES:
+                        raise ComelitError("Comelit response was too large")
+                    chunks.append(chunk)
+                body = b"".join(chunks)
                 if not body:
                     return None
                 try:

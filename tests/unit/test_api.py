@@ -6,6 +6,7 @@ from urllib.parse import urlencode
 
 import pytest
 
+from custom_components.comelit_cloud import api
 from custom_components.comelit_cloud.api import (
     ComelitAuthError,
     ComelitClient,
@@ -25,8 +26,14 @@ class Response:
     async def __aexit__(self, *args):
         return False
 
-    async def text(self):
-        return "" if self.body is None else json.dumps(self.body)
+    @property
+    def content(self):
+        return self
+
+    async def iter_chunked(self, size):
+        data = b"" if self.body is None else json.dumps(self.body).encode()
+        for start in range(0, len(data), size):
+            yield data[start : start + size]
 
 
 class Session:
@@ -179,3 +186,10 @@ async def test_access_token_is_cached_until_invalidated():
     client.invalidate_token()
     await client.access_token()
     assert session.auth_count == 2
+
+
+async def test_oversized_response_is_refused(monkeypatch):
+    monkeypatch.setattr(api, "MAX_RESPONSE_BYTES", 100)
+    client = ComelitClient(Session(Response(body=["x" * 200])), "a@example.com", "x")
+    with pytest.raises(ComelitError, match="too large"):
+        await client._request("GET", "/big")

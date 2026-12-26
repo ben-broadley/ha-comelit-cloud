@@ -7,10 +7,12 @@ from pathlib import Path
 import pytest
 from homeassistant.components.automation.config import AUTOMATION_BLUEPRINT_SCHEMA
 from homeassistant.components.blueprint.models import Blueprint, BlueprintInputs
+from homeassistant.helpers import device_registry as dr
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 from homeassistant.util.yaml import load_yaml_dict
 from pytest_homeassistant_custom_component.common import (
+    MockConfigEntry,
     async_fire_time_changed,
     async_mock_service,
 )
@@ -20,38 +22,52 @@ BELL = "event.bell"
 IMAGE = "image.bell"
 
 
-def replace_phone(node):
+def replace_phone(node, phone):
     """Use a plain action instead of a registered phone."""
     if isinstance(node, list):
         for item in node:
-            replace_phone(item)
+            replace_phone(item, phone)
     elif isinstance(node, dict):
         if "device_id" in node:
-            assert node.pop("device_id") == "phone"
+            assert node.pop("device_id") == phone
             node.pop("domain"), node.pop("type")
             node["data"] = {k: node.pop(k) for k in ("title", "message", "data")}
             node["action"] = "notify.phone"
         for value in list(node.values()):
-            replace_phone(value)
+            replace_phone(value, phone)
 
 
 @pytest.fixture
-async def alert(hass, request):
+def phone_info():
+    """What the phone's app reported: (manufacturer, OS version)."""
+    return ("Apple", "18.1")
+
+
+@pytest.fixture
+async def alert(hass, request, phone_info):
     blueprint = Blueprint(
         load_yaml_dict(BLUEPRINT), expected_domain="automation", schema=AUTOMATION_BLUEPRINT_SCHEMA
+    )
+    entry = MockConfigEntry(domain="mobile_app")
+    entry.add_to_hass(hass)
+    phone = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id,
+        identifiers={("mobile_app", "phone")},
+        manufacturer=phone_info[0],
+        sw_version=phone_info[1],
     )
     inputs = {
         "doorbell": BELL,
         "picture": IMAGE,
         "confirm": getattr(request, "param", True),
         "door": "button.door",
-        "phone": "phone",
+        "phone": phone.id,
         "dashboard": "/intercom/0",
     }
     config = BlueprintInputs(blueprint, {"use_blueprint": {"path": "x.yaml", "input": inputs}})
     config.validate()
     config = config.async_substitute()
-    replace_phone(config["actions"])
+    replace_phone(config["actions"], phone.id)
     notes = async_mock_service(hass, "notify", "phone")
     presses = async_mock_service(hass, "button", "press")
     hass.states.async_set(BELL, "unknown")
@@ -144,3 +160,24 @@ async def test_picture_of_this_call_is_added_silently(hass, alert):
     assert data["push"] == {"interruption-level": "passive", "sound": "none"}
     await tap(hass, action(notes[1], "Open door"))  # the button still works
     assert notes[2].data["title"] == "Open door?" and not presses
+
+
+@pytest.mark.parametrize(
+    ("phone_info", "opens"),
+    [
+        (("Apple", "18.1"), True),
+        (("Google", "31"), True),
+        (("samsung", "30"), False),
+        ((None, None), False),
+    ],
+)
+async def test_a_phone_that_cannot_lock_the_button_gets_the_page_instead(hass, alert, opens):
+    notes, presses = alert
+    await ring(hass)
+    button = next(a for a in notes[0].data["data"]["actions"] if a["title"] == "Open door")
+    if opens:
+        assert button["action"].startswith("COMELIT_OPEN_")
+        assert button["authenticationRequired"] is True
+    else:
+        assert button == {"action": "URI", "title": "Open door", "uri": "/intercom/0"}
+    assert not presses

@@ -12,6 +12,10 @@ from dataclasses import dataclass, field
 QUIET_PERIOD = 0.6  # s without a new candidate once a public one is known
 MAX_WAIT = 4.0  # s: send with a public candidate even if more keep arriving
 LOCAL_ONLY_WAIT = 6.0  # s: give up on a public candidate, try with local addresses
+# A browser's offer is a few KB with some tens of candidates. These stop a made-up one
+# from tying up Home Assistant's event loop.
+MAX_OFFER = 64 * 1024
+MAX_CANDIDATES = 100
 
 
 @dataclass(frozen=True)
@@ -52,6 +56,8 @@ class OfferBuilder:
     _last_added: float = 0.0
 
     def __post_init__(self) -> None:
+        if len(self.offer) > MAX_OFFER:
+            raise ValueError("The offer is too large")
         kept = []
         for line in self.offer.splitlines():
             if line.startswith("a=candidate:"):
@@ -61,6 +67,8 @@ class OfferBuilder:
         self._lines = kept
 
     def add(self, value: str, now: float) -> None:
+        if len(self.candidates) >= MAX_CANDIDATES:
+            return
         candidate = Candidate.parse(value)
         if candidate and candidate.usable and candidate not in self.candidates:
             self.candidates.append(candidate)

@@ -4,6 +4,7 @@ import json
 import sys
 
 import aiohttp
+import pytest
 from aiohttp import web
 
 sp = importlib.util.spec_from_file_location("snap", "custom_components/comelit_cloud/snapshot.py")
@@ -153,3 +154,89 @@ def test_stored_snapshot_roundtrip(tmp_path):
     got = snap._read(p)
     assert got[0] == body and got[1] == ctype
     assert snap._read(str(tmp_path / "missing")) is None
+
+
+async def serve(body, content_type):
+    async def h(req):
+        return web.Response(body=body, content_type=content_type)
+
+    app = web.Application()
+    app.router.add_get("/i", h)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0)
+    await site.start()
+    return runner, site._server.sockets[0].getsockname()[1]
+
+
+async def test_only_jpeg_and_png_get_through_with_a_type_from_the_bytes():
+    for body, expected in (
+        (b'<svg xmlns="http://www.w3.org/2000/svg"><script/></svg>', None),
+        (b"\x89PNG\r\n\x1a\nrest", "image/png"),
+        (b"\xff\xd8rest", "image/jpeg"),
+    ):
+        runner, port = await serve(body, "image/svg+xml")
+        async with aiohttp.ClientSession() as s:
+            fetch = snap.async_fetch_snapshot(s, f"http://127.0.0.1:{port}/i", None)
+            if expected:
+                assert (await fetch)[1] == expected
+            else:
+                with pytest.raises(snap.SnapshotError):
+                    await fetch
+        await runner.cleanup()
+
+
+class Names(aiohttp.abc.AbstractResolver):
+    def __init__(self, *addresses):
+        self.addresses = addresses
+
+    async def resolve(self, host, port=0, family=0):
+        return [
+            {"hostname": host, "host": a, "port": port, "family": family, "proto": 0, "flags": 0}
+            for a in self.addresses
+        ]
+
+    async def close(self):
+        pass
+
+
+PRIVATE = [
+    "127.0.0.1",
+    "10.0.0.5",
+    "192.168.1.1",
+    "172.16.0.1",
+    "169.254.169.254",
+    "100.64.0.1",
+    "100.127.255.254",
+    "0.0.0.0",
+    "224.0.0.1",
+    "::1",
+    "fe80::1",
+    "fd7a:115c:a1e0::1",
+    "::ffff:192.168.1.1",
+]
+
+
+@pytest.mark.parametrize("address", PRIVATE)
+async def test_private_addresses_are_refused_by_name_and_as_literals(address):
+    async with snap.PublicOnlyConnector(resolver=Names(address)) as connector:
+        for host in ("storage.example", address):
+            with pytest.raises(OSError):
+                await connector._resolve_host(host, 443)
+
+
+async def test_public_addresses_pass_and_private_ones_are_dropped():
+    async with snap.PublicOnlyConnector(resolver=Names("10.0.0.1", "8.8.8.8")) as connector:
+        assert [r["host"] for r in await connector._resolve_host("s.example", 443)] == ["8.8.8.8"]
+        assert (await connector._resolve_host("1.1.1.1", 443))[0]["host"] == "1.1.1.1"
+
+
+async def test_the_connector_guards_real_requests(monkeypatch):
+    runner, port = await serve(b"\xff\xd8ok", "image/jpeg")
+    url = f"http://127.0.0.1:{port}/i"
+    async with aiohttp.ClientSession(connector=snap.PublicOnlyConnector()) as s:
+        with pytest.raises(snap.SnapshotError):
+            await snap.async_fetch_snapshot(s, url, None)
+        monkeypatch.setattr(snap, "_is_public", lambda address: True)
+        assert (await snap.async_fetch_snapshot(s, url, None))[0] == b"\xff\xd8ok"
+    await runner.cleanup()
