@@ -1,6 +1,8 @@
 """The offer sent to Comelit is complete, ordered and free of private names."""
 
-from custom_components.comelit_cloud.sdp import OfferBuilder, media_directions
+import pytest
+
+from custom_components.comelit_cloud.sdp import MAX_CANDIDATES, OfferBuilder, media_directions
 
 OFFER = "\r\n".join(
     [
@@ -61,3 +63,12 @@ def test_media_directions():
         "video": "recvonly",
         "application": "sendrecv",
     }
+
+
+def test_offer_size_and_candidate_count_are_limited():
+    with pytest.raises(ValueError, match="too large"):
+        OfferBuilder(OFFER + "a=x\r\n" * 20_000)
+    builder = OfferBuilder(OFFER)
+    for port in range(500):
+        builder.add(HOST.replace("50001", str(port)), 0)
+    assert len(builder.candidates) == MAX_CANDIDATES

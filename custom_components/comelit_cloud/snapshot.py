@@ -6,6 +6,7 @@ another host (a signed storage URL must be fetched without our Authorization hea
 
 from __future__ import annotations
 
+from ipaddress import ip_address
 from urllib.parse import urlparse
 
 import aiohttp
@@ -38,6 +39,35 @@ def _is_comelit_host(url: str) -> bool:
     return host == COMELIT_SUFFIX[1:] or host.endswith(COMELIT_SUFFIX)
 
 
+def _is_public(address: str) -> bool:
+    """False for private, loopback, link-local, shared (100.64/10) and multicast addresses."""
+    ip = ip_address(address)
+    return ip.is_global and not ip.is_multicast
+
+
+class PublicOnlyConnector(aiohttp.TCPConnector):
+    """Connects only to public addresses: the snapshot URL comes from a push, so it must not
+    reach the home network or the VPN."""
+
+    # aiohttp calls this for every new connection, for names and for literal addresses alike
+    # (a resolver wrapper would never see a literal one).
+    async def _resolve_host(self, host, port, traces=None):
+        results = await super()._resolve_host(host, port, traces=traces)
+        allowed = [result for result in results if _is_public(result["host"])]
+        if not allowed:
+            raise OSError("the snapshot host is not on the public internet")
+        return allowed
+
+
+def _image_type(body: bytes) -> str | None:
+    """image/jpeg or image/png from the first bytes, else None."""
+    if body.startswith(b"\xff\xd8"):
+        return "image/jpeg"
+    if body.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "image/png"
+    return None
+
+
 async def async_fetch_snapshot(
     session: aiohttp.ClientSession, url: str, access_token: str | None
 ) -> tuple[bytes, str, dict]:
@@ -67,8 +97,12 @@ async def async_fetch_snapshot(
                     body = b"".join(chunks)
                     if resp.content_length is not None and len(body) != resp.content_length:
                         raise SnapshotError("snapshot download was truncated")
+                    # The type the host claims is not trusted: SVG can carry script, and
+                    # Home Assistant serves the picture from its own origin.
+                    if (content_type := _image_type(body)) is None:
+                        raise SnapshotError("snapshot is not a JPEG or PNG image")
                     info["authenticated"] = bool(headers)
-                    return body, resp.content_type, info
+                    return body, content_type, info
         except aiohttp.ClientError, TimeoutError:
             raise SnapshotError("cannot communicate with the snapshot host") from None
     raise SnapshotError(f"snapshot request failed (HTTP {last_status})")

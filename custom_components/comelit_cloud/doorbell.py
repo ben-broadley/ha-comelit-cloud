@@ -11,12 +11,14 @@ import logging
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
+import aiohttp
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import issue_registry as ir
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.aiohttp_client import SERVER_SOFTWARE
 from homeassistant.helpers.dispatcher import async_dispatcher_send
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.util.ssl import client_context
 
 from .api import ComelitAuthError, ComelitClient, ComelitError
 from .channels import (
@@ -43,7 +45,12 @@ from .const import (
     SIGNAL_SNAPSHOT,
 )
 from .fcm_push import FcmListener
-from .snapshot import SnapshotError, async_fetch_snapshot, async_save_snapshot
+from .snapshot import (
+    PublicOnlyConnector,
+    SnapshotError,
+    async_fetch_snapshot,
+    async_save_snapshot,
+)
 
 _LOGGER = logging.getLogger(__name__)
 CHECK_INTERVAL = timedelta(hours=12)  # access tokens last 7 days, channels ~1 year
@@ -323,11 +330,15 @@ class DoorbellPush:
 
     async def _handle_snapshot(self, evt: dict) -> None:
         """Download the call snapshot (needs our token) and hand it to the entities."""
-        session = async_get_clientsession(self._hass)
         for attempt in range(2):
             try:
                 token = await self._client.access_token()
-                body, ctype, _ = await async_fetch_snapshot(session, evt["snapshot_url"], token)
+                # Its own session, not Home Assistant's shared one: public addresses only.
+                async with aiohttp.ClientSession(
+                    connector=PublicOnlyConnector(ssl=client_context()),
+                    headers={"User-Agent": SERVER_SOFTWARE},
+                ) as session:
+                    body, ctype, _ = await async_fetch_snapshot(session, evt["snapshot_url"], token)
             except ComelitAuthError as err:
                 _LOGGER.warning("Could not log in to download the doorbell snapshot: %s", err)
                 self._entry.async_start_reauth(self._hass)

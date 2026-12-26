@@ -3,6 +3,8 @@ blueprint:
   description: >-
     Alerts a phone when someone rings, adds the caller's picture as soon as it arrives,
     and offers Talk and Open door buttons. The phone has to be unlocked to open the door.
+    On phones that cannot enforce this (Android 11 and older), the Open button only opens
+    the dashboard page.
   domain: automation
   source_url: https://github.com/ben-broadley/ha-comelit-cloud/blob/main/blueprints/automation/comelit_cloud/doorbell.yaml
   homeassistant:
@@ -78,6 +80,11 @@ actions:
       picture: !input picture
       dashboard: !input dashboard
       open_label: !input open_label
+      phone: !input phone
+      # Only iOS and Android 12 (SDK 31) or later keep a locked phone from using a button.
+      can_lock: >-
+        {{ device_attr(phone, 'manufacturer') == 'Apple'
+           or device_attr(phone, 'sw_version') | int(0) >= 31 }}
       confirm: !input confirm
       tag: comelit_doorbell
       rang_at: "{{ trigger.to_state.last_changed.isoformat() }}"
@@ -87,9 +94,11 @@ actions:
         - action: URI
           title: Talk
           uri: !input dashboard
-        - action: "{{ 'COMELIT_OPEN_' ~ context.id }}"
-          title: !input open_label
-          authenticationRequired: true
+        - >-
+          {{ {'action': 'COMELIT_OPEN_' ~ context.id, 'title': open_label,
+              'authenticationRequired': true}
+             if can_lock else
+             {'action': 'URI', 'title': open_label, 'uri': dashboard} }}
   # Alert at once and without a picture: the stored one still shows the previous caller.
   - device_id: !input phone
     domain: mobile_app
